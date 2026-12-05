@@ -1,0 +1,46 @@
+name: Build Roletastop EB7
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Baixar projeto
+        uses: actions/checkout@v4
+
+      - name: Extrair projeto completo
+        run: |
+          unzip -o RoletastopEB7_VERSAO_COMPLETA.zip -d extracted
+          cp -r extracted/RoletastopEB7_Android/app .
+          cp extracted/RoletastopEB7_Android/build.gradle.kts .
+          cp extracted/RoletastopEB7_Android/settings.gradle.kts .
+          cp extracted/RoletastopEB7_Android/gradle.properties .
+
+      - name: Configurar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Configurar Android
+        uses: android-actions/setup-android@v3
+
+      - name: Instalar SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Configurar Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Compilar APK
+        run: gradle assembleDebug
+
+      - name: Disponibilizar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: RoletastopEB7-APK
+          path: app/build/outputs/apk/debug/app-debug.apk

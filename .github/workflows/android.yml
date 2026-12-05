@@ -29,8 +29,12 @@ jobs:
     
         
 
+            - name: Configurar Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: Instalar SDK
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        
 
       - name: Configurar Gradle
         uses: gradle/actions/setup-gradle@v4

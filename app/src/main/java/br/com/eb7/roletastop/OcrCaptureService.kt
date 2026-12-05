@@ -1,4 +1,3 @@
-
 package br.com.eb7.roletastop
 
 import android.app.Activity
@@ -11,6 +10,7 @@ import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.media.Image
 import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
@@ -30,14 +30,18 @@ class OcrCaptureService : Service() {
     private var reader: ImageReader? = null
 
     private val handler = Handler(Looper.getMainLooper())
+
     private val recognizer by lazy {
-        TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        TextRecognition.getClient(
+            TextRecognizerOptions.DEFAULT_OPTIONS
+        )
     }
 
     private var busy = false
 
     private val capture = object : Runnable {
         override fun run() {
+
             val image = try {
                 reader?.acquireLatestImage()
             } catch (_: Exception) {
@@ -46,51 +50,7 @@ class OcrCaptureService : Service() {
 
             if (image != null && !busy) {
                 busy = true
-                var cropped: Bitmap? = null
-
-                try {
-                    val plane = image.planes[0]
-                    val buffer = plane.buffer
-                    val pixelStride = plane.pixelStride
-                    val rowStride = plane.rowStride
-                    val rowPadding = rowStride - pixelStride * image.width
-
-                    val bitmap = Bitmap.createBitmap(
-                        image.width + rowPadding / pixelStride,
-                        image.height,
-                        Bitmap.Config.ARGB_8888
-                    )
-
-                    bitmap.copyPixelsFromBuffer(buffer)
-                    val width = image.width
-                    val height = image.height
-                    image.close()
-
-                    cropped = Bitmap.createBitmap(bitmap, 0, 0, width, height)
-                    bitmap.recycle()
-
-                    recognizer.process(InputImage.fromBitmap(cropped, 0))
-                        .addOnSuccessListener { result ->
-                            sendBroadcast(
-                                Intent(ACTION_OCR)
-                                    .setPackage(packageName)
-                                    .putExtra(EXTRA_TEXT, result.text)
-                            )
-                        }
-                        .addOnCompleteListener {
-                            cropped.recycle()
-                            busy = false
-                        }
-
-                } catch (_: Exception) {
-                    try {
-                        image.close()
-                    } catch (_: Exception) {
-                    }
-                    cropped?.recycle()
-                    busy = false
-                }
-
+                processImage(image)
             } else {
                 image?.close()
             }
@@ -98,6 +58,76 @@ class OcrCaptureService : Service() {
             if (projection != null) {
                 handler.postDelayed(this, 2200)
             }
+        }
+    }
+
+    private fun processImage(image: Image) {
+        var imageClosed = false
+        var bitmap: Bitmap? = null
+        var croppedBitmap: Bitmap? = null
+
+        try {
+            val plane = image.planes[0]
+            val buffer = plane.buffer
+            val pixelStride = plane.pixelStride
+            val rowStride = plane.rowStride
+            val rowPadding = rowStride - pixelStride * image.width
+
+            bitmap = Bitmap.createBitmap(
+                image.width + rowPadding / pixelStride,
+                image.height,
+                Bitmap.Config.ARGB_8888
+            )
+
+            bitmap!!.copyPixelsFromBuffer(buffer)
+
+            val width = image.width
+            val height = image.height
+
+            image.close()
+            imageClosed = true
+
+            val cropped = Bitmap.createBitmap(
+                bitmap!!,
+                0,
+                0,
+                width,
+                height
+            )
+
+            croppedBitmap = cropped
+            bitmap!!.recycle()
+            bitmap = null
+
+            recognizer.process(
+                InputImage.fromBitmap(cropped, 0)
+            )
+                .addOnSuccessListener { result ->
+                    sendBroadcast(
+                        Intent(ACTION_OCR)
+                            .setPackage(packageName)
+                            .putExtra(EXTRA_TEXT, result.text)
+                    )
+                }
+                .addOnCompleteListener {
+                    if (!cropped.isRecycled) {
+                        cropped.recycle()
+                    }
+                    busy = false
+                }
+
+        } catch (_: Exception) {
+
+            if (!imageClosed) {
+                try {
+                    image.close()
+                } catch (_: Exception) {
+                }
+            }
+
+            bitmap?.recycle()
+            croppedBitmap?.recycle()
+            busy = false
         }
     }
 
@@ -114,7 +144,10 @@ class OcrCaptureService : Service() {
 
         createChannel()
 
-        val notification = NotificationCompat.Builder(this, CHANNEL)
+        val notification = NotificationCompat.Builder(
+            this,
+            CHANNEL
+        )
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setContentTitle("Roletastop EB7 ativo")
             .setContentText("Leitura local da tela em andamento")
@@ -122,6 +155,7 @@ class OcrCaptureService : Service() {
             .build()
 
         try {
+
             if (Build.VERSION.SDK_INT >= 29) {
                 startForeground(
                     7,
@@ -139,7 +173,10 @@ class OcrCaptureService : Service() {
 
             val data: Intent? =
                 if (Build.VERSION.SDK_INT >= 33) {
-                    intent?.getParcelableExtra(EXTRA_DATA, Intent::class.java)
+                    intent?.getParcelableExtra(
+                        EXTRA_DATA,
+                        Intent::class.java
+                    )
                 } else {
                     @Suppress("DEPRECATION")
                     intent?.getParcelableExtra(EXTRA_DATA)
@@ -154,7 +191,10 @@ class OcrCaptureService : Service() {
                 getSystemService(MEDIA_PROJECTION_SERVICE)
                     as MediaProjectionManager
 
-            projection = manager.getMediaProjection(resultCode, data)
+            projection = manager.getMediaProjection(
+                resultCode,
+                data
+            )
 
             val metrics = resources.displayMetrics
 
@@ -196,7 +236,9 @@ class OcrCaptureService : Service() {
 
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
-            val manager = getSystemService(NotificationManager::class.java)
+            val manager =
+                getSystemService(NotificationManager::class.java)
+
             manager.createNotificationChannel(
                 NotificationChannel(
                     CHANNEL,
@@ -219,8 +261,12 @@ class OcrCaptureService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
-        const val ACTION_OCR = "br.com.eb7.roletastop.OCR"
-        const val ACTION_STOP = "br.com.eb7.roletastop.STOP"
+        const val ACTION_OCR =
+            "br.com.eb7.roletastop.OCR"
+
+        const val ACTION_STOP =
+            "br.com.eb7.roletastop.STOP"
+
         const val EXTRA_TEXT = "ocr_text"
         const val EXTRA_RESULT = "result_code"
         const val EXTRA_DATA = "projection_data"
